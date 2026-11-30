@@ -40,6 +40,7 @@ When creating a new block:
 | CTA banner   | `heading`, `text` subline, `url` button, `color` background                          |
 | Rich content | `richtext` body (output with `|raw` inside a prose wrapper)                           |
 | Media        | `media-sources` for video/audio, `file` poster image, `checkbox` autoplay            |
+| Post feed    | `blog` picker (renders every published post), or `post` with `multiple` for a curated set |
 | Footer       | Rendered in a `{ shared: true }` area so it's managed once for the whole site        |
 
 ### Pitfalls checklist
@@ -51,6 +52,8 @@ When creating a new block:
 - Expecting a `shared` area to differ per page (or a page-scoped area to be global) → check the `shared` option matches the content's scope.
 - Richtext output without `|raw` → escaped HTML shown as literal text.
 - Object values (`settings.cta.url`, `settings.image.path`) rendered without an `{% if %}` guard → broken links/attributes when the editor hasn't filled the field and there's no default.
+- A `post` setting pointing at a scheduled post → renders as `null` (or drops out of the array) until its `publish_date` passes, even though the editor's picker shows it as selected.
+- Prefixing a post's `slug` with `blog.uri` → double path; `slug` is already the full path (`/news/my-post`).
 - Using `canopy.render` for content editors are expected to manage → editors can't edit it; use a block area.
 - `allow`, `limit`, or `locked` written in a block template's config → silently ignored; they only work as options on the `canopy.blocks()` area declaration. The only picker control in block config is `hidden`.
 - A `"hidden": true` block that no area's `allow` list names → editors can never add it anywhere.

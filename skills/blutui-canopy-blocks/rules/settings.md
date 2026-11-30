@@ -304,6 +304,116 @@ Full example combining the reference types:
 
 Prefer hard-declaring `collection` whenever the block is designed for one specific collection (a "Featured Products" block should lock to `products`); only leave it open when the block is genuinely generic.
 
+#### `blog` — pick a blog
+
+Mirrors `collection`, but for blogs: the editor picks a blog and the template receives the blog **and its posts, already hydrated**. Takes only the base attributes (`name`, `type`, `label`, `default`, `help`, `description`, `tab`, `group`) plus:
+
+| Attribute       | Description                                | Data Type |
+| --------------- | ------------------------------------------ | --------: |
+| `placeholder`   | Text on the empty option in the picker. Defaults to `''` | String |
+
+```json
+{ "name": "source", "type": "blog", "label": "Blog", "placeholder": "Choose a blog" }
+```
+
+Stored value: the blog slug (a plain String). Resolved value in the template (`settings.<name>`): `null` if nothing is picked or the slug no longer exists, otherwise **the same shape the `blog()` Canvas module returns**, so existing blog markup ports over unchanged —
+
+| Property       | Description                             | Data Type |
+| -------------- | --------------------------------------- | --------: |
+| `id`           | The blog id                             |    String |
+| `object`       | Always `"blog"`                         |    String |
+| `name`         | The blog name                           |    String |
+| `slug`         | The blog slug                           |    String |
+| `description`  | The blog description                    |    String |
+| `uri`          | The blog URI path                       |    String |
+| `layout`       | The blog's index layout                 |    String |
+| `posts`        | The blog's posts (see the post object below) |     Array |
+| `posts_count`  | The number of posts                     |    Number |
+| `posts_layout` | The layout used for individual posts    |    String |
+
+**Always null-check** — a deleted or unpicked blog resolves to `null`:
+
+```canvas
+{% if settings.source %}
+  <h2>{{ settings.source.name }}</h2>
+  {% for post in settings.source.posts %}
+    <a href="{{ post.slug }}">{{ post.title }}</a>
+  {% endfor %}
+{% endif %}
+```
+
+#### `post` — pick one or more posts
+
+Mirrors `entry`, but for blog posts. Base attributes plus:
+
+| Attribute       | Description                                                                 | Data Type |
+| --------------- | --------------------------------------------------------------------------- | --------: |
+| `blog`          | **Hard-declares** the blog — hides the blog dropdown and overrides the stored slug at render time, so stale data can never resolve posts from another blog. Defaults to `null` | String |
+| `default_blog`  | Pre-selects a blog that the editor can still change. Ignored when `blog` is set. Defaults to `null` | String |
+| `multiple`      | Switches to a multi-select; the value moves from `id` to `ids`. Defaults to `false` | Boolean |
+| `max`           | Caps selections in `multiple` mode (enforced by the picker). Defaults to `null` | Integer |
+| `min`           | Accepted and validated, but **not enforced by the picker** — same as `entry` today. Defaults to `null` | Integer |
+| `placeholder`   | Trigger text shown before anything is picked. Defaults to `''`               |    String |
+
+```json
+{ "name": "featured", "type": "post", "label": "Featured post", "blog": "news" }
+{ "name": "related", "type": "post", "label": "Related", "multiple": true, "max": 3 }
+```
+
+Stored value shapes (what lives in block data):
+
+```json
+{ "blog": "<slug>", "id": <id> }
+{ "blog": "<slug>", "ids": [<id>, <id>] }
+```
+
+Resolved value in the template (`settings.<name>`):
+
+- **single**: a post object, or `null` when nothing is picked, the post was deleted, or it is not yet published (see below).
+- **multiple**: always an Array **in the editor's picked order** — empty, never `null`.
+
+**Post object properties:**
+
+| Property          | Description                                             | Data Type |
+| ----------------- | ------------------------------------------------------- | --------: |
+| `id`              | The post id                                             |    Number |
+| `blog_id`         | The id of the blog the post belongs to                  |    Number |
+| `title`           | The post title                                          |    String |
+| `description`     | Short description                                       |    String |
+| `content`         | Rich text body — output with the `raw` filter           |    String |
+| `slug`            | The **full path** (e.g. `/news/my-post`)                |    String |
+| `author`          | Author name                                             |    String |
+| `cover_image`     | Cover image URL                                         |    String |
+| `seo_title`       | SEO title                                               |    String |
+| `seo_description` | SEO description                                         |    String |
+| `is_noindex`      | Whether the post is marked `noindex`                    |   Boolean |
+| `is_nofollow`     | Whether the post is marked `nofollow`                   |   Boolean |
+| `publish_date`    | Publication date — format with `date()`                 |    String |
+| `created_at`      | Creation timestamp                                      |    String |
+| `updated_at`      | Last update timestamp                                   |    String |
+
+`slug` is the full path, so link to it directly — **never** prefix it with `blog.uri`:
+
+```canvas
+{% if settings.featured %}
+  <a href="{{ settings.featured.slug }}">{{ settings.featured.title }}</a>
+{% endif %}
+
+{% if settings.related|length > 0 %}
+  {% for post in settings.related %}
+    <a href="{{ post.slug }}">{{ post.title }}</a>
+  {% endfor %}
+{% endif %}
+```
+
+**Behaviour worth knowing:**
+
+- **Scheduled posts split.** Rendering excludes posts with a future `publish_date` (matching `blog()`), but the editor's picker lists them so they can be selected ahead of time. A post scheduled for the future resolves to `null` — or drops out of the array in `multiple` mode — until it publishes. Guard accordingly: a block that looks filled in the editor can render empty.
+- **Picker labels are automatic** — the post title, with the publish date as the muted hint. There is no `display_field` equivalent; `entry` needs one because collections have arbitrary fields, posts do not.
+- **Order** — posts come back newest-first (`publish_date` descending) in both `blog.posts` and the picker.
+
+Prefer hard-declaring `blog` whenever the block targets one specific blog (a "Latest News" block should lock to `news`); only leave it open when the block is genuinely generic.
+
 #### `form` — pick a form built in the dashboard
 
 Lets the editor pick one of the site's forms, the same way the `collection` type picks a collection. Pair it with the `{% form %}` Canvas tag to render the picked form — together they give editors fully swappable forms inside a block (a "Contact" block whose form the editor can change without touching code).
@@ -346,6 +456,7 @@ When the project has the form-building skill available, use it for the markup in
 - Short repeatable items (feature bullets, tags) → `list`
 - Anything more structured or shared across pages → a Collection, not block settings; surface it in the block with `collection` (render every entry) or `entry` (editor curates specific entries)
 - Editor-curated content from a collection (featured products, related posts) → `entry`, hard-declaring `collection` when the block targets one specific collection
+- A whole blog's posts (a news feed section) → `blog`; editor-curated individual posts (a featured post, a hand-picked reading list) → `post`, hard-declaring `blog` when the block targets one specific blog
 - An editor-swappable form (contact, enquiry, signup) → `form`, rendered with the `{% form %}` tag
 - More than a handful of settings → organize with `tab` (e.g. **Content** / **Style**) and `group` so editors aren't shown everything at once
 - Fields that need explanation → a short `help` tooltip on the label, or a longer `description` below the input
