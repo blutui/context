@@ -25,7 +25,10 @@ When creating a new block:
 - **Blocks must work in any order.** Editors can drag blocks freely — never write a block that assumes it sits above/below another block.
 - **Constrain choices with `select`/`radio`** for variants like alignment, background theme, or column count, so editors can only pick valid values. Never ask editors to type CSS classes or hex codes into text fields (use `color` for colors).
 - **Constrain `heading` elements** to what the page structure allows (e.g. `h2`/`h3` for mid-page blocks) so editors can't break the heading hierarchy.
-- **Use `checkbox` toggles for optional parts** of a section (e.g. "show CTA button") and guard the markup with `{% if %}`.
+- **Use `checkbox` toggles for optional parts** of a section (e.g. "show CTA button") — usually with `"display": "switch"` — and guard the markup with `{% if %}`.
+- **Hide fields that don't apply with `when`.** When a layout or toggle choice makes other fields irrelevant (no image settings for a text-only layout), gate those settings with `when` so the form only shows what matters — and repeat the condition in the template, since hidden settings still resolve.
+- **Use `range` for bounded numbers** (opacity, spacing, columns) instead of a free `number` or a long `select` of numbers.
+- **Encode design limits as validation.** If a card title breaks the layout past 50 characters, set `"max_length": 50`; if the block is meaningless without a field, set `"required": true`. Editors get a live counter and clear errors instead of a broken page.
 - **Use nested blocks for repeatable rich items inside a section** (gallery images, slides, accordion/tab items). Prefer them over a `list` setting when each item needs its own settings form; see `rules/nested-blocks.md`.
 - **Organize dense settings forms with `tab` and `group`.** A common split is a **Content** tab (text, images, links) and a **Style** tab (colors, alignment, spacing), with related fields under collapsible groups. Settings sharing a `group` must sit consecutively in the `settings` array; settings without a `tab` land under a **General** tab.
 - **Keep block-specific CSS/JS in `head`/`scripts` sections**, not inline in the template — they dedupe once per area and keep the rendered blocks clean.
@@ -39,7 +42,8 @@ When creating a new block:
 | Feature grid | `heading`, `list` of features (or a Collection for richer items), `select` columns   |
 | CTA banner   | `heading`, `text` subline, `url` button, `color` background                          |
 | Rich content | `richtext` body (output with `|raw` inside a prose wrapper)                           |
-| Media        | `media-sources` for video/audio, `file` poster image, `checkbox` autoplay            |
+| Media        | `media-sources` for video/audio, `file` poster image, `checkbox` (switch) autoplay   |
+| Image + text | `radio` layout, `file` image with `when` on the layouts that show it, `range` image height |
 | Post feed    | `blog` picker (renders every published post), or `post` with `multiple` for a curated set |
 | Footer       | Rendered in a `{ shared: true }` area so it's managed once for the whole site        |
 
@@ -57,3 +61,10 @@ When creating a new block:
 - Using `canopy.render` for content editors are expected to manage → editors can't edit it; use a block area.
 - `allow`, `limit`, or `locked` written in a block template's config → silently ignored; they only work as options on the `canopy.blocks()` area declaration. The only picker control in block config is `hidden`.
 - A `"hidden": true` block that no area's `allow` list names → editors can never add it anywhere.
+- Relying on `when` to stop a value rendering → the template still receives hidden settings' values; repeat the condition in the template.
+- `when` written as an array or nested object (`["layout"]`, `{ "layout": { "is": "split" } }`) → silently dropped, the field is always shown. Use `{ "layout": "split" }` or `{ "layout": ["split", "grid"] }`.
+- `when` naming a setting from another block (or the parent block) → never matches; conditions only see siblings in the same block.
+- A `range` with no `default` → renders `null` until the editor moves the slider; always set a default within `min`..`max`.
+- Expecting `unit` in a `range` value → the template gets the bare number; append `px`/`%` yourself.
+- A `default` that fails its own constraints (`"required": true` with `"default": ""`, a default longer than `max_length`) → every new block is blocked from saving until the editor fixes it.
+- `pattern` written with slashes or flags (`"/^[a-z]+$/i"`) → the slashes become part of the expression; write the bare pattern (`"^[a-z]+$"`).

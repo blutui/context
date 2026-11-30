@@ -23,8 +23,12 @@ All setting types accept:
 | `group` (optional)   | The collapsible group the setting appears in. See [Tabs and groups](#tabs-and-groups) |    String |
 | `help` (optional)    | Short hint shown as an info icon (tooltip) next to the field label. See [Help and description](#help-and-description) |    String |
 | `description` (optional) | Muted helper text rendered below the input. See [Help and description](#help-and-description) |    String |
+| `when` (optional)    | Show the setting only while sibling settings hold given values. See [Conditional settings](#conditional-settings-when) |    Object |
+| `required` (optional) | Block saving while the field is empty. See [Validation](#validation) |   Boolean |
 
 A setting with a missing `name`, missing `type`, or unknown `type` is **silently ignored** — no error, the field just never appears.
+
+> **`canopy-fields` flag.** `when`, `required`, the length/pattern constraints, the `range` type, and checkbox `"display": "switch"` are rolling out behind the `canopy-fields` feature flag. They are safe to write today: on sites without the flag, a `range` edits as a `number` input, a switch as a plain checkbox, every `when`-gated setting is shown, and constraints are not enforced — templates keep rendering the same values either way.
 
 ### Help and description
 
@@ -66,11 +70,100 @@ Blocks with many settings can organize them so editors are not shown everything 
 
 This config gives the block a **Content** tab with two fields, and a **Style** tab where the color settings sit under a **Colors** group and the class setting under an **Advanced** group.
 
+### Conditional settings (`when`)
+
+`when` shows a setting only while its sibling settings hold certain values, so editors only see the fields that apply to the choices they have made. It is a JSON object mapping **sibling setting names** to the value each must hold:
+
+- A single value must match exactly: `{ "layout": "split" }`.
+- A **list** means *any of* these values: `{ "layout": ["split", "grid"] }`.
+- Several keys must **all** hold (AND): `{ "layout": "split", "show_image": true }`.
+
+```json
+{
+    "title": "Feature",
+    "settings": [
+        {
+            "name": "layout",
+            "type": "radio",
+            "options": [{ "value": "stacked" }, { "value": "split" }, { "value": "grid" }],
+            "default": "stacked"
+        },
+        { "name": "show_image", "type": "checkbox", "display": "switch", "default": true },
+        { "name": "image", "type": "file", "when": { "layout": ["split", "grid"], "show_image": true } },
+        { "name": "image_side", "type": "radio", "options": [{ "value": "left" }, { "value": "right" }], "default": "left", "when": { "layout": "split" } }
+    ]
+}
+```
+
+How values are compared:
+
+- An expected **boolean** compares as a boolean — an unset checkbox counts as `false`, so `{ "show_image": false }` matches a never-touched checkbox.
+- Everything else compares **as text**, so `"2"` matches a stored `2`. `null` matches an unset or empty-string value.
+- A sibling the editor hasn't touched counts as its **`default`** — give controlling settings a `default` so dependent fields start in the right state.
+
+Rules and pitfalls:
+
+- **`when` only affects the edit form — it does not change what the template receives.** A hidden setting still resolves to its stored value or `default`. Gate the markup with the same condition in the template:
+
+  ```canvas
+  {% if settings.layout in ['split', 'grid'] and settings.show_image and settings.image.path %}
+    <img src="{{ settings.image.path }}" alt="">
+  {% endif %}
+  ```
+
+- Keys must name settings **in the same block** (siblings). Conditions are not evaluated across blocks or against a child block's parent.
+- Values must be scalars (string, number, boolean, `null`) or lists of scalars. A malformed `when` — an array instead of an object, an empty object, a nested object such as `{ "layout": { "is": "split" } }` — is **silently dropped**, and the setting is always shown.
+- A **tab** whose settings are all hidden by their conditions is hidden too.
+- Hidden settings are skipped by [validation](#validation) — a `required` field only blocks saving while it is visible.
+- Prefer `select`, `radio`, or `checkbox` as the controlling setting; matching on free text is brittle.
+
+### Validation
+
+Settings can declare constraints the editor enforces before a block can be saved. Invalid fields get a red border and a message, the editor's save button is blocked with an "N fields need attention" pill that steps through them, and the save endpoint rejects the same problems server-side.
+
+| Attribute         | Applies to                                  | Description                                                                 | Data Type |
+| ----------------- | ------------------------------------------- | --------------------------------------------------------------------------- | --------: |
+| `required`        | All types                                   | The field must not be empty (see what counts as empty below)                |   Boolean |
+| `min_length`      | `text`, `textarea`, `richtext`, `heading`   | Minimum number of characters                                                |   Integer |
+| `max_length`      | `text`, `textarea`, `richtext`, `heading`   | Maximum number of characters. The editor shows a character counter on the label line when focused or near the limit |   Integer |
+| `pattern`         | `text`, `textarea`                          | A regular expression the value must match — written **without delimiters**, JavaScript `RegExp` syntax with the `u` flag (e.g. `"^[a-z0-9-]+$"`) |    String |
+| `pattern_message` | `text`, `textarea`                          | The error shown when `pattern` fails. Defaults to "<Label> is not in the expected format." |    String |
+| `min` / `max`     | `number`, `range`                           | The value must fall within these bounds                                     |    Number |
+
+```json
+{ "name": "title", "type": "text", "required": true, "max_length": 60, "default": "Our services" },
+{ "name": "summary", "type": "textarea", "min_length": 40, "max_length": 160 },
+{ "name": "anchor", "type": "text", "pattern": "^[a-z0-9-]+$", "pattern_message": "Use lowercase letters, numbers and dashes only." },
+{ "name": "body", "type": "richtext", "required": true, "max_length": 1200 }
+```
+
+What counts as **empty** for `required`:
+
+- `text`, `textarea` — blank or whitespace only.
+- `richtext` — no visible text once the HTML is stripped (`<p></p>` is empty).
+- `heading` — blank `value` text; the element doesn't count.
+- `url` — no `url`, whatever the link text or target.
+- `file` — no `path`.
+- `entry`, `post` — nothing picked (no `id`, empty `ids`).
+- Anything else — `null` or an empty array.
+
+Behaviour worth knowing:
+
+- **Lengths are measured on plain text**: `richtext` without its markup, `heading` on its `value` only. Characters are counted as Unicode code points.
+- **Defaults are validated too.** A field the editor never touched is checked using its `default` — a `required` text with the built-in `"New text"` default passes, but `"required": true` with `"default": ""` blocks saving until the editor fills it in. Make sure your defaults satisfy your own constraints.
+- `required` errors only appear after a save has been blocked, so a freshly added block isn't covered in red; length, pattern, and bound errors show as soon as the value is invalid.
+- Child block settings are validated against their **own** template's constraints.
+- `min`/`max` on `entry` and `post` limit how many items can be picked; they are not part of this validation.
+- A broken `pattern` never blocks editors — the editor treats an invalid regular expression as passing.
+- Constraints are an editor guard, not a template guarantee: blocks saved before a constraint existed (or on sites without the flag) can still hold values that break it, so templates should still handle empty and long values gracefully.
+
+On sites with the flag, the editor also serves JSON Schemas (draft 2020-12) of the config format and of each template's block data at `/admin/canopy/schema` and `/admin/canopy/schema/{template}` — useful for checking a config or block data against the same rules the editor enforces.
+
 ### Type reference
 
 #### `text` — single line of plain text
 
-Value: String. Built-in default: `"New text"`. Extra attributes: `placeholder`.
+Value: String. Built-in default: `"New text"`. Extra attributes: `placeholder`, plus the [validation](#validation) attributes `min_length`, `max_length`, `pattern`, `pattern_message`.
 
 ```canvas
 <p>{{ settings.subtitle }}</p>
@@ -78,11 +171,11 @@ Value: String. Built-in default: `"New text"`. Extra attributes: `placeholder`.
 
 #### `textarea` — multiple lines of plain text
 
-Value: String, empty by default. Extra attributes: `placeholder`.
+Value: String, empty by default. Extra attributes: `placeholder`, `min_length`, `max_length`, `pattern`, `pattern_message`.
 
 #### `richtext` — formatted text (rich text editor)
 
-Value: **HTML String — always output with the `raw` filter**, otherwise the markup is escaped and shown as literal text. Extra attributes: `placeholder`.
+Value: **HTML String — always output with the `raw` filter**, otherwise the markup is escaped and shown as literal text. Extra attributes: `placeholder`, `min_length`, `max_length` (counted on the visible text, not the HTML).
 
 ```canvas
 <div class="prose">{{ settings.body|raw }}</div>
@@ -115,7 +208,13 @@ Works exactly like `select`, with the same `options` attribute, but shows every 
 
 #### `checkbox` — on/off toggle
 
-Value: Boolean, `false` by default.
+Value: Boolean, `false` by default. Extra attributes: `display` — `"checkbox"` (default) or `"switch"`.
+
+`"display": "switch"` renders the setting as a switch toggle instead of a checkbox. It changes only the editor control — the value is still a Boolean. Prefer a switch for settings that turn a feature of the block on or off (show image, autoplay, dark mode); keep a checkbox for agreement-style or list-of-options fields. `checkbox` and `switch` are the only valid `display` values.
+
+```json
+{ "name": "show_title", "type": "checkbox", "display": "switch", "label": "Show title", "default": true }
+```
 
 ```canvas
 {% if settings.show_title %}
@@ -172,7 +271,7 @@ Value: hex color String, `#000000` by default.
 
 #### `heading` — heading with editable text and element
 
-Extra attributes: `elements` — the elements editors can choose from, each with a `value` and an optional `label`. Defaults to `h1` through `h6`. Constrain this when the page structure demands it (e.g. only `h2`/`h3` for mid-page sections).
+Extra attributes: `elements` — the elements editors can choose from, each with a `value` and an optional `label`. Defaults to `h1` through `h6`. Constrain this when the page structure demands it (e.g. only `h2`/`h3` for mid-page sections). Also accepts `min_length` and `max_length`, applied to the heading text.
 
 Value: an object —
 
@@ -187,7 +286,34 @@ Value: an object —
 
 #### `number` — numeric input
 
-Value: Number. Extra attributes: `min`, `max`, `placeholder`.
+Value: Number, `null` by default. Extra attributes: `min`, `max`, `placeholder`. With the `canopy-fields` flag, values outside `min`/`max` block saving.
+
+#### `range` — slider with a number input
+
+A bounded number edited with a slider plus a number input beside it. Use it for values with a natural range — opacity, overlay strength, columns, spacing, image height.
+
+| Attribute | Description                                                   | Data Type |
+| --------- | ------------------------------------------------------------- | --------: |
+| `min`     | Lowest value. Defaults to `0`                                 |    Number |
+| `max`     | Highest value — must be greater than `min`. Defaults to `100` |    Number |
+| `step`    | Increment between values, greater than `0`. Defaults to `1` (decimals like `0.1` work) | Number |
+| `unit`    | Label shown next to the number input in the editor, e.g. `px`, `%`, `rem`. Defaults to `''` | String |
+
+Value: Number, or `null` when unset — **the built-in default is `null`**, so always give a range a `default` inside its bounds. The editor clamps typed values into `min`..`max`; the save is rejected if a value falls outside them.
+
+`unit` is **display-only**: the template receives the bare number, so append the unit yourself.
+
+```json
+{ "name": "overlay", "type": "range", "label": "Overlay opacity", "min": 0, "max": 100, "step": 5, "unit": "%", "default": 40 },
+{ "name": "columns", "type": "range", "min": 1, "max": 4, "default": 3 }
+```
+
+```canvas
+<div class="overlay" style="opacity: {{ settings.overlay / 100 }}"></div>
+<div class="grid" style="grid-template-columns: repeat({{ settings.columns }}, minmax(0, 1fr))">...</div>
+```
+
+Without the `canopy-fields` flag a `range` edits as a plain `number` input — still bounded by `min`/`max` in the input, same stored value.
 
 #### `list` — repeatable list of text items
 
@@ -451,7 +577,10 @@ When the project has the form-building skill available, use it for the markup in
 - Single line of copy → `text`; paragraph → `textarea`; formatted body content → `richtext`
 - A link or button → `url` (never separate `text` settings for href and label)
 - Editor-controlled variants (alignment, theme, columns) → `select`/`radio` with fixed `options`, so editors can't enter invalid values
-- Optional sections → `checkbox` toggle guarding the markup
+- Optional sections → `checkbox` (usually `"display": "switch"`) guarding the markup
+- A bounded number with a natural range (opacity, spacing, columns, height) → `range` with `min`/`max`/`step`/`unit`; an open-ended number → `number`
+- Fields that only matter for some choices (an image only for the split layout, a video URL only when "media: video") → `when` on the dependent settings, plus the same condition in the template
+- Copy that must fit the design (card titles, meta descriptions, button labels) → `max_length`; fields the block can't render without → `required`; slugs, anchors, codes → `pattern` with a `pattern_message`
 - Images, PDFs, downloads → `file` with an `accept` filter
 - Short repeatable items (feature bullets, tags) → `list`
 - Anything more structured or shared across pages → a Collection, not block settings; surface it in the block with `collection` (render every entry) or `entry` (editor curates specific entries)
