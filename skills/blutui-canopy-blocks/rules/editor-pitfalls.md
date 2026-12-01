@@ -64,29 +64,44 @@ Everything below was tested in the Canopy editor on a real project (November 202
 
 ### Detecting the editor
 
-Blutui doesn't document a Canvas variable or JS API for "in the editor". The `blutui_editor` query param on the frame URL works. If Blutui adds a supported flag, prefer it.
+Use the `isCanopy()` Canvas function. It returns `true` when the page is rendered in the Canopy editor and `false` on the public site:
+
+```canvas
+{% if isCanopy() %}
+  {# editor-only markup, classes or scripts #}
+{% endif %}
+```
+
+Read `blutui_editor_vh` for the screen height.
 
 ### Defensive pattern
 
 `templates/default.canvas`, in `<head>`, so it runs before first paint and isn't removed with the body scripts:
 
 ```canvas
-<script>
-  (function () {
-    var p = new URLSearchParams(location.search);
-    if (!p.has('blutui_editor')) return;
-    var root = document.documentElement;
-    root.classList.add('is-canopy-editor');
-    root.style.setProperty('--screen-h', (parseInt(p.get('blutui_editor_vh'), 10) || 800) + 'px');
-  })();
-</script>
+{% if isCanopy() %}
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var vh = parseInt(new URLSearchParams(location.search).get('blutui_editor_vh'), 10);
+      root.classList.add('is-canopy-editor');
+      root.style.setProperty('--screen-h', (vh || 800) + 'px');
+    })();
+  </script>
+{% endif %}
 ```
 
 CSS:
 
 ```css
-.hero { min-height: var(--screen-h, 100dvh); }            /* never raw 100vh for section heights */
-.is-canopy-editor [data-reveal] { opacity: 1; transform: none; transition: none; }
+.hero {
+  min-height: var(--screen-h, 100dvh);
+} /* never raw 100vh for section heights */
+.is-canopy-editor [data-reveal] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
 ```
 
 Site JS:
@@ -107,7 +122,12 @@ function each(root, selector, key, fn) {
 }
 
 function initVideos(root) {
-  each(root, 'video[autoplay]', 'video', (v) => { if (EDITOR) { v.removeAttribute('autoplay'); v.pause() } })
+  each(root, 'video[autoplay]', 'video', (v) => {
+    if (EDITOR) {
+      v.removeAttribute('autoplay')
+      v.pause()
+    }
+  })
 }
 
 function initReveal(root) {
@@ -118,26 +138,49 @@ function initReveal(root) {
 }
 
 // Links to other origins: the editor skips target="_blank", so the preview stays on the page being edited.
-const isExternal = (a) => { try { return new URL(a.href).origin !== location.origin } catch { return false } }
+const isExternal = (a) => {
+  try {
+    return new URL(a.href).origin !== location.origin
+  } catch {
+    return false
+  }
+}
 function guardLinks(root) {
   if (!EDITOR) return
-  each(root, 'a[href]', 'link-guard', (a) => { if (isExternal(a)) a.target = '_blank' })
+  each(root, 'a[href]', 'link-guard', (a) => {
+    if (isExternal(a)) a.target = '_blank'
+  })
 }
-if (EDITOR) document.addEventListener('click', (e) => {
-  const a = e.target.closest?.('a[href]')
-  if (a && isExternal(a)) e.preventDefault()   // never stopPropagation (pitfall 3)
-}, true)
+if (EDITOR)
+  document.addEventListener(
+    'click',
+    (e) => {
+      const a = e.target.closest?.('a[href]')
+      if (a && isExternal(a)) e.preventDefault() // never stopPropagation (pitfall 3)
+    },
+    true
+  )
 
 const FEATURES = [guardLinks, initReveal, initVideos /*, … */]
 function init(root) {
-  FEATURES.forEach((fn) => { try { fn(root) } catch (e) { console.error(fn.name, e) } })
+  FEATURES.forEach((fn) => {
+    try {
+      fn(root)
+    } catch (e) {
+      console.error(fn.name, e)
+    }
+  })
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   init(document)
   // Blocks added in the editor arrive without a reload (pitfall 8).
-  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && init(n))))
-    .observe(document.getElementById('main') || document.body, { childList: true, subtree: true })
+  new MutationObserver((ms) =>
+    ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && init(n)))
+  ).observe(document.getElementById('main') || document.body, {
+    childList: true,
+    subtree: true,
+  })
 })
 ```
 
