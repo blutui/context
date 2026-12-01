@@ -20,7 +20,7 @@ Load the rule files that match your task. Always load ALL that apply — multipl
 | Including/embedding other templates                       | `rules/templating-including-templates.md`                       |
 | Working with Collections (querying, displaying data)      | `rules/collections.md`                                          |
 | Building a blog listing or post page                      | `rules/blog.md`                                                 |
-| Building or processing forms                              | `rules/forms.md`                                                |
+| Building or processing forms (incl. captcha/spam protection) | `rules/forms.md`                                             |
 | Building site navigation (header, footer, dropdowns)      | `rules/menus.md`                                                |
 | Setting up routing or URL patterns                        | `rules/route-patterns.md`                                       |
 | Configuring Courier                                       | `rules/courier.md`, `rules/foundation-courier-configuration.md` |
@@ -36,7 +36,7 @@ Rule files live at: `rules/<rule-name>.md`
 1. **Templates are the HTML shell; layouts are page types editors choose.** Templates (`views/templates/`) define the outer structure that wraps every page — developers own them, editors never touch them. Layouts (`views/layouts/`) extend templates and represent individual page designs that editors pick when creating pages in the dashboard. See `rules/foundation-templates-and-layouts.md`.
 2. **Use Canvas for all templating logic.** See `rules/templating-canvas.md`.
 3. **Store structured content in Collections**, not hardcoded in templates. See `rules/collections.md`.
-4. **Never build raw HTML forms** — use Blutui's form tags. See `rules/forms.md`.
+4. **Never build raw HTML forms** — use Blutui's form tags, and protect them with `{{ captcha() }}` (never a hand-written reCAPTCHA/hCaptcha/Turnstile widget). See `rules/forms.md`.
 5. **Don't invent new top-level directories.** See `rules/foundation-file-structure.md`.
 6. **Search documentation first.** Use `search_blutui_documentation` via Blutui MCP before making code changes. See `rules/mcp.md`.
 
