@@ -814,7 +814,6 @@ Ensure your `views` directory is organized as follows:
     {{ ui.field(field) }}
   {% endfor %}
 
-  {{ honeypot_field() }}
   {{ captcha() }}
 
   <button type="submit" class="">Submit</button>
@@ -823,7 +822,9 @@ Ensure your `views` directory is organized as follows:
 
 ### Spam Protection (Captcha)
 
-Protect every form with `{{ captcha() }}`, placed inside `{% form %}` just above the submit button. Add `{{ honeypot_field() }}` as well, which renders hidden inputs that catch simple bots.
+Protect every form with `{{ captcha() }}`, placed inside `{% form %}` just above the submit button.
+
+The honeypot is already handled: `{% form %}` renders the hidden honeypot inputs itself, along with `_form` and the CSRF token.
 
 `captcha()` renders the widget for whichever provider the site has selected under **Settings > Forms** in the dashboard. The same call works for every provider, so templates never change when the provider does:
 
@@ -851,6 +852,7 @@ Optional named arguments: `theme` (`light`/`dark`), `size` (`normal`/`compact`),
 
 **Never:**
 
+- Add `{{ honeypot_field() }}` inside `{% form %}`. The tag already renders it, so a second copy only duplicates the hidden inputs and their `id`s.
 - Use `recaptcha()` or `recaptcha_field()` in new work. They're older aliases of `captcha()`.
 - Hard-code a provider's script tag or widget `<div>` (such as `g-recaptcha`, `h-captcha`, `cf-turnstile` or `frc-captcha`). It breaks when the site switches provider, and only `captcha()` follows the dashboard setting.
 - Put site keys or secret keys in templates. They live in the dashboard (`settings.forms_recaptcha_key` holds the site key for any provider, despite its name).

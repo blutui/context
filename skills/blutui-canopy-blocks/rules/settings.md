@@ -327,7 +327,6 @@ Lets the editor pick one of the site's forms, the same way the `collection` type
   {% if settings.enquiry %}
     {% form settings.enquiry.handle %}
       {# render form.fields — see the form-building skill for the full pattern #}
-      {{ honeypot_field() }}
       {{ captcha() }}
       <button type="submit">Send</button>
     {% endform %}
