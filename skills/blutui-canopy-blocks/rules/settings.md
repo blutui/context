@@ -327,6 +327,7 @@ Lets the editor pick one of the site's forms, the same way the `collection` type
   {% if settings.enquiry %}
     {% form settings.enquiry.handle %}
       {# render form.fields — see the form-building skill for the full pattern #}
+      {{ captcha() }}
       <button type="submit">Send</button>
     {% endform %}
   {% endif %}
@@ -335,6 +336,8 @@ Lets the editor pick one of the site's forms, the same way the `collection` type
 ```
 
 When the project has the form-building skill available, use it for the markup inside `{% form %}` — the `form.fields` variable exposes each field's `type`, `name`, `label`, `value`, `errors`, `required`, `placeholder`, and `options`.
+
+Keep `{{ captcha() }}` inside the `{% form %}` block, just above the submit button. It renders whichever captcha provider the site has set under **Settings > Forms** (reCAPTCHA v2/v3, hCaptcha, Cloudflare Turnstile, Friendly Captcha). Once the site saves a secret key, a form without it fails every submission. Never hand-write a provider's widget or script. See the project guidelines' `rules/forms.md` for the full captcha rules.
 
 ### Choosing types
 
