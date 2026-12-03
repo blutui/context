@@ -52,7 +52,9 @@ filename. A child with `"name": "wide"` in the `gallery/` folder registers as
 
 {% canopy template %}
 <figure class="col-span-2">
-  <img src="{{ settings.image.url }}" alt="{{ settings.caption }}" />
+  {% if settings.image.path %}
+    <img src="{{ settings.image.path }}" alt="{{ settings.caption }}" />
+  {% endif %}
   <figcaption>{{ settings.caption }}</figcaption>
 </figure>
 {% endcanopy %}
@@ -67,7 +69,7 @@ filename. A child with `"name": "wide"` in the `gallery/` folder registers as
 {{ canopy.child(0) }}                      {# single child by position (0-based) #}
 
 {% for child in canopy.childList() %}      {# custom loop; child has id, template, settings, html #}
-    <div class="slide">{{ child.canvas }}</div>
+    <div class="slide">{{ child.html }}</div>
 {% endfor %}
 ```
 
